@@ -1,0 +1,37 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and find project
+        run: |
+          unzip -o ./*.zip -d proj
+          S=$(find proj -name settings.gradle.kts | head -1)
+          if [ -z "$S" ]; then echo "settings.gradle.kts NOT FOUND"; find proj | head -50; exit 1; fi
+          echo "PROJ=$(dirname "$S")" >> $GITHUB_ENV
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+          build-root-directory: ${{ env.PROJ }}
+      - run: gradle assembleDebug -PappVersionCode=${{ github.run_number }} -PappVersionName=1.${{ github.run_number }}
+        working-directory: ${{ env.PROJ }}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$PROJ"/app/build/outputs/apk/debug/app-debug.apk "STARK-AI-v1.${{ github.run_number }}.apk"
+          gh release create "v1.${{ github.run_number }}" "STARK-AI-v1.${{ github.run_number }}.apk" --title "STARK AI v1.${{ github.run_number }}" --notes "Скачайте APK и установите поверх старой версии."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STARK-AI-apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/*.apk
